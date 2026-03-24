@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Garage {
+  id                 String   @id @default(uuid())
+  name               String
+  email              String?  @unique
+  aiProvider         String?  @map("ai_provider")
+  apiKeyEncrypted    String?  @map("api_key_encrypted")
+  enhancementDefault String   @default("Selective") @map("enhancement_default")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  templates Template[]
+  batches   Batch[]
+
+  @@map("garages")
+}
+
+model Template {
+  id        String   @id @default(uuid())
+  garageId  String   @map("garage_id")
+  name      String
+  slots     String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  garage  Garage  @relation(fields: [garageId], references: [id])
+  batches Batch[]
+
+  @@map("templates")
+}
+
+model Batch {
+  id              String   @id @default(uuid())
+  garageId        String   @map("garage_id")
+  templateId      String   @map("template_id")
+  status          String
+  prefixName      String?  @map("prefix_name")
+  imageCount      Int?     @map("image_count")
+  enhancementMode String   @default("Selective") @map("enhancement_mode")
+  createdAt       DateTime @default(now()) @map("created_at")
+  retentionExpiry DateTime @map("retention_expiry")
+  metrics         String?
+
+  garage          Garage           @relation(fields: [garageId], references: [id])
+  template        Template         @relation(fields: [templateId], references: [id])
+  processedImages ProcessedImage[]
+  assignments     Assignment[]
+  feedbackLogs    FeedbackLog[]
+
+  @@map("batches")
+}
+
+model ProcessedImage {
+  id                  String   @id @default(uuid())
+  batchId             String   @map("batch_id")
+  originalFilename    String   @map("original_filename")
+  storagePath         String   @map("storage_path")
+  thumbPath           String?  @map("thumb_path")
+  subCategory         String?  @map("sub_category")
+  assignedSlot        Int?     @map("assigned_slot")
+  confidenceScore     Float?   @map("confidence_score")
+  isEnhanced          Boolean  @default(false) @map("is_enhanced")
+  enhancedStoragePath String?  @map("enhanced_storage_path")
+  qualityScore        Float?   @map("quality_score")
+  phash               String?
+  createdAt           DateTime @default(now()) @map("created_at")
+  userFeedback        String?  @map("user_feedback")
+
+  batch       Batch         @relation(fields: [batchId], references: [id])
+  assignments Assignment[]
+  feedbackLogs FeedbackLog[]
+  embeddings  Embedding[]
+
+  @@map("processed_images")
+}
+
+model Assignment {
+  id             String   @id @default(uuid())
+  batchId        String   @map("batch_id")
+  slotId         String   @map("slot_id")
+  photoId        String   @map("photo_id")
+  assignedBy     String   @map("assigned_by")
+  confidencePct  Float    @map("confidence_pct")
+  isEnhancedUsed Boolean  @default(false) @map("is_enhanced_used")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  batch Batch          @relation(fields: [batchId], references: [id])
+  photo ProcessedImage @relation(fields: [photoId], references: [id])
+
+  @@map("assignments")
+}
+
+model FeedbackLog {
+  id            String   @id @default(uuid())
+  batchId       String   @map("batch_id")
+  photoId       String   @map("photo_id")
+  originalScore Float    @map("original_score")
+  correctedSlot Int      @map("corrected_slot")
+  userReason    String?  @map("user_reason")
+  userId        String?  @map("user_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  batch Batch          @relation(fields: [batchId], references: [id])
+  photo ProcessedImage @relation(fields: [photoId], references: [id])
+
+  @@map("feedback_logs")
+}
+
+model Embedding {
+  id        String   @id @default(uuid())
+  photoId   String   @map("photo_id")
+  modelName String   @map("model_name")
+  vector    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  photo ProcessedImage @relation(fields: [photoId], references: [id])
+
+  @@map("embeddings")
+}

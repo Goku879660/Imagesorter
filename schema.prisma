@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Garage {
+  id                  String    @id @default(uuid()) @db.Uuid
+  name                String
+  email               String?   @unique
+  aiProvider          String?   @db.VarChar @map("ai_provider")
+  apiKeyEncrypted     String?   @map("api_key_encrypted")
+  enhancementDefault  String    @default("Selective") @map("enhancement_default") @db.VarChar
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  templates           Template[]
+  batches             Batch[]
+
+  @@map("garages")
+}
+
+model Template {
+  id          String    @id @default(uuid()) @db.Uuid
+  garageId    String    @map("garage_id") @db.Uuid
+  name        String
+  slots       Json      // ordered array of slot objects
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  garage      Garage    @relation(fields: [garageId], references: [id])
+  batches     Batch[]
+
+  @@map("templates")
+}
+
+model Batch {
+  id               String    @id @default(uuid()) @db.Uuid
+  garageId         String    @map("garage_id") @db.Uuid
+  templateId       String    @map("template_id") @db.Uuid
+  status           String    @db.VarChar // uploading|processing|done|failed
+  prefixName       String?   @map("prefix_name")
+  imageCount       Int?      @map("image_count")
+  enhancementMode  String    @default("Selective") @map("enhancement_mode") @db.VarChar
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  retentionExpiry  DateTime  @default(dbgenerated("(now() + interval '14 days')")) @map("retention_expiry") @db.Timestamptz
+  metrics          Json?
+
+  garage           Garage    @relation(fields: [garageId], references: [id])
+  template         Template  @relation(fields: [templateId], references: [id])
+  processedImages  ProcessedImage[]
+  assignments      Assignment[]
+  feedbackLogs     FeedbackLog[]
+
+  @@map("batches")
+}
+
+model ProcessedImage {
+  id                   String    @id @default(uuid()) @db.Uuid
+  batchId              String    @map("batch_id") @db.Uuid
+  originalFilename     String    @map("original_filename")
+  storagePath          String    @map("storage_path")
+  thumbPath            String?   @map("thumb_path")
+  subCategory          String?   @map("sub_category") @db.VarChar
+  assignedSlot         Int?      @map("assigned_slot")
+  confidenceScore      Float?    @map("confidence_score")
+  isEnhanced           Boolean   @default(false) @map("is_enhanced")
+  enhancedStoragePath  String?   @map("enhanced_storage_path")
+  qualityScore         Float?    @map("quality_score")
+  phash                String?
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  userFeedback         String?   @map("user_feedback")
+
+  batch                Batch     @relation(fields: [batchId], references: [id])
+  assignments          Assignment[]
+  feedbackLogs         FeedbackLog[]
+  embeddings           Embedding[]
+
+  @@map("processed_images")
+}
+
+model Assignment {
+  id              String    @id @default(uuid()) @db.Uuid
+  batchId         String    @map("batch_id") @db.Uuid
+  slotId          String    @map("slot_id") @db.Uuid
+  photoId         String    @map("photo_id") @db.Uuid
+  assignedBy      String    @db.VarChar // system|user
+  confidencePct   Float     @map("confidence_pct")
+  isEnhancedUsed  Boolean   @default(false) @map("is_enhanced_used")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  batch           Batch     @relation(fields: [batchId], references: [id])
+  photo           ProcessedImage @relation(fields: [photoId], references: [id])
+
+  @@map("assignments")
+}
+
+model FeedbackLog {
+  id             String    @id @default(uuid()) @db.Uuid
+  batchId        String    @map("batch_id") @db.Uuid
+  photoId        String    @map("photo_id") @db.Uuid
+  originalScore  Float     @map("original_score")
+  correctedSlot  Int       @map("corrected_slot")
+  userReason     String?   @map("user_reason")
+  userId         String?   @map("user_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  batch          Batch     @relation(fields: [batchId], references: [id])
+  photo          ProcessedImage @relation(fields: [photoId], references: [id])
+
+  @@map("feedback_logs")
+}
+
+model Embedding {
+  id          String    @id @default(uuid()) @db.Uuid
+  photoId     String    @map("photo_id") @db.Uuid
+  modelName   String    @map("model_name")
+  vector      Float[]
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  photo       ProcessedImage @relation(fields: [photoId], references: [id])
+
+  @@map("embeddings")
+}
